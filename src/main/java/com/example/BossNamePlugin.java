@@ -88,7 +88,7 @@ public class BossNamePlugin extends Plugin
 		}
 
 		// Nex renames
-		if (event.getMessage().startsWith(NEX_PREFIX))
+		if (config.renameNex() && event.getMessage().startsWith(NEX_PREFIX))
 		{
 			String text = event.getMessage().replace(NEX_PREFIX, "");
 			event.getMessageNode().setValue(NEX_PREFIX + replaceNexMessage(text));
@@ -187,6 +187,10 @@ public class BossNamePlugin extends Plugin
 	@Subscribe
 	public void onOverheadTextChanged(OverheadTextChanged event)
 	{
+		if (!config.renameNex())
+		{
+			return;
+		}
 		Actor actor = event.getActor();
 		if (!(actor instanceof NPC) || !"Nex".equals(actor.getName()))
 		{
