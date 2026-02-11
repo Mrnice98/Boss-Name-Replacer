@@ -14,13 +14,11 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
-import net.runelite.client.util.Text;
 
 import javax.inject.Inject;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
-import java.util.stream.Collectors;
 
 @Slf4j
 @PluginDescriptor(
@@ -44,52 +42,57 @@ public class BossNamePlugin extends Plugin
 	private ChatMessageManager chatMessageManager;
 
 	private final Random r = new Random();
-	private final List<String> spawnPhrases = Arrays.asList("It's grumblin time!","No pet?","Prepare to be grumbled!","You are no match for The Grumbler!","Grumbler SMASH!","Who dares awaken The Grumbler!","I’m not fat. I’m cultivating mass");
-	private final List<String> killPhrases = Arrays.asList("Ive been grumbled!","Im gunna grumble!","F","Ive been out grumbled","My grumble sense is tingling","The Grumbler has been bested!","Back to the grumble cave i go...","Not my grumble goop!");
+	private static final List<String> spawnPhrases = Arrays.asList("It's grumblin time!","No pet?","Prepare to be grumbled!","You are no match for The Grumbler!","Grumbler SMASH!","Who dares awaken The Grumbler!","I’m not fat. I’m cultivating mass");
+	private static final List<String> killPhrases = Arrays.asList("Ive been grumbled!","Im gunna grumble!","F","Ive been out grumbled","My grumble sense is tingling","The Grumbler has been bested!","Back to the grumble cave i go...","Not my grumble goop!");
+	private static final String grumblerLore = "Let me tell you something. I haven’t even begun to grumble. And when I do grumble, you’ll know. Because I’m gonna grumble so hard that my grumble goo is gunna go everywhere!";
+	private static final String NEX_PREFIX = "Nex|"; // all Nex's chat messages start with this line
+
+	private String replaceNexMessage(String originalText)
+	{
+		switch (originalText)
+		{
+			case "Contain this!":
+				return "Contain deez nutz!";
+			case "AT LAST!":
+				return "AT LAST A TOP 5 GAMER!";
+			case "Fear the shadow!":
+				return "Fear the hog!";
+			case "Taste my wrath!":
+				return "Toad batta!";
+			default:
+				if (originalText.contains("ZAROS"))
+				{
+					return originalText.replace("ZAROS", "DIVINE ZAROS");
+				}
+				return originalText;
+		}
+	}
 
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
 	{
-		if (event.getMessageNode().getType() == ChatMessageType.GAMEMESSAGE)
+		if (event.getType() != ChatMessageType.GAMEMESSAGE && event.getType() != ChatMessageType.NPC_SAY)
 		{
-			if (event.getMessage().contains("Phantom Muspah")) {
-				event.getMessageNode().setValue(event.getMessage().replace("Phantom Muspah", "Grumbler"));
-			}
-
-			if (event.getMessage().contains("Muphin") && config.renamePet()) {
-				event.getMessageNode().setValue(event.getMessage().replace("Muphin", "Lil' Grumble"));
-			}
-
-			String text = Text.removeTags(event.getMessage());
-
-			if (text.startsWith("Nex: "))
-			{
-				if (text.contains("ZAROS")) {
-					text = text.replace("ZAROS", "DIVINE ZAROS");
-					event.getMessageNode().setValue(text);
-				}
-
-				if (text.contains("AT LAST!")) {
-					text = text.replace("AT LAST!", "AT LAST A TOP 5 GAMER!");
-					event.getMessageNode().setValue(text);
-				}
-
-				if (text.contains("Fear the shadow!")) {
-					text = text.replace("Fear the shadow!", "Fear the hog!");
-					event.getMessageNode().setValue(text);
-				}
-
-				if (text.contains("Taste my wrath!")) {
-					text = text.replace("Taste my wrath!", "Toad batta!");
-					event.getMessageNode().setValue(text);
-				}
-
-
-			}
+			return;
 		}
 
+		// Muspah renames
+		if (event.getMessage().contains("Phantom Muspah"))
+		{
+			event.getMessageNode().setValue(event.getMessage().replace("Phantom Muspah", "Grumbler"));
+		}
 
+		if (config.renamePet() && event.getMessage().contains("Muphin"))
+		{
+			event.getMessageNode().setValue(event.getMessage().replace("Muphin", "Lil' Grumble"));
+		}
 
+		// Nex renames
+		if (event.getMessage().startsWith(NEX_PREFIX))
+		{
+			String text = event.getMessage().replace(NEX_PREFIX, "");
+			event.getMessageNode().setValue(NEX_PREFIX + replaceNexMessage(text));
+		}
 	}
 
 	@Subscribe
@@ -98,7 +101,6 @@ public class BossNamePlugin extends Plugin
 		if (event.getMenuTarget().contains("The Grumbler") && event.getMenuEntry().getType() == MenuAction.EXAMINE_NPC)
 		{
 			event.consume();
-			String grumblerLore = "Let me tell you something. I haven’t even begun to grumble. And when I do grumble, you’ll know. Because I’m gonna grumble so hard that my grumble goo is gunna go everywhere!";
 			chatMessageManager.queue(QueuedMessage.builder().type(ChatMessageType.NPC_EXAMINE).runeLiteFormattedMessage(grumblerLore).build());
 		}
 	}
@@ -183,46 +185,17 @@ public class BossNamePlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onClientTick(ClientTick event)
+	public void onOverheadTextChanged(OverheadTextChanged event)
 	{
-		List<NPC> nexs = client.getNpcs().stream().filter(npc -> npc.getName().equals("Nex")).collect(Collectors.toList());
-		if (!nexs.isEmpty())
+		Actor actor = event.getActor();
+		if (!(actor instanceof NPC) || !"Nex".equals(actor.getName()))
 		{
-			NPC nex = nexs.get(0);
-			String text = Text.removeTags(nex.getOverheadText());
-
-			if (text.contains("ZAROS"))
-			{
-				text = text.replace("ZAROS", "DIVINE ZAROS");
-				nex.setOverheadText(text);
-			}
-
-			if (text.contains("Contain this!"))
-			{
-				text = text.replace("Contain this!", "Contain deez nutz!");
-				nex.setOverheadText(text);
-			}
-
-			if (text.contains("AT LAST!"))
-			{
-				text = text.replace("AT LAST!", "AT LAST A TOP 5 GAMER!");
-				nex.setOverheadText(text);
-			}
-
-			if (text.contains("Fear the shadow!"))
-			{
-				text = text.replace("Fear the shadow!", "Fear the hog!");
-				nex.setOverheadText(text);
-			}
-
-			if (text.contains("Taste my wrath!"))
-			{
-				text = text.replace("Taste my wrath!", "Toad batta!");
-				nex.setOverheadText(text);
-			}
-
-
+			return;
 		}
+
+		NPC npc = (NPC) actor;
+		String text = event.getOverheadText();
+		npc.setOverheadText(replaceNexMessage(text));
 	}
 
 	@Subscribe
@@ -259,7 +232,6 @@ public class BossNamePlugin extends Plugin
 		}
 	}
 
-
 	@Provides
 	BossNameConfig provideConfig(ConfigManager configManager)
 	{
@@ -269,14 +241,12 @@ public class BossNamePlugin extends Plugin
 	@Override
 	protected void startUp() throws Exception
 	{
-		log.info("BossNameReplacer Started");
+		log.debug("BossNameReplacer Started");
 	}
 
 	@Override
 	protected void shutDown() throws Exception
 	{
-		log.info("BossNameReplacer Stopped");
+		log.debug("BossNameReplacer Stopped");
 	}
-
-
 }
