@@ -4,7 +4,10 @@ import com.google.inject.Provides;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
 import net.runelite.api.events.*;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.NpcID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
@@ -32,6 +35,9 @@ public class BossNamePlugin extends Plugin
 	private Client client;
 
 	@Inject
+	private ClientThread clientThread;
+
+	@Inject
 	private BossNameConfig config;
 
 	@Inject
@@ -44,7 +50,6 @@ public class BossNamePlugin extends Plugin
 	@Subscribe
 	public void onChatMessage(ChatMessage event)
 	{
-
 		if (event.getMessageNode().getType() == ChatMessageType.GAMEMESSAGE)
 		{
 			if (event.getMessage().contains("Phantom Muspah")) {
@@ -90,64 +95,96 @@ public class BossNamePlugin extends Plugin
 	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
-		if (event.getMenuEntry().getTarget().contains("The Grumbler") && event.getMenuEntry().getType() == MenuAction.EXAMINE_NPC)
+		if (event.getMenuTarget().contains("The Grumbler") && event.getMenuEntry().getType() == MenuAction.EXAMINE_NPC)
 		{
 			event.consume();
 			String grumblerLore = "Let me tell you something. I haven’t even begun to grumble. And when I do grumble, you’ll know. Because I’m gonna grumble so hard that my grumble goo is gunna go everywhere!";
-			chatMessageManager.queue(QueuedMessage.builder().type(ChatMessageType.GAMEMESSAGE).runeLiteFormattedMessage(grumblerLore).build());
+			chatMessageManager.queue(QueuedMessage.builder().type(ChatMessageType.NPC_EXAMINE).runeLiteFormattedMessage(grumblerLore).build());
 		}
 	}
-
 
 	@Subscribe
 	public void onMenuEntryAdded(MenuEntryAdded event)
 	{
-
 		if (event.getMenuEntry().getTarget().contains("Phantom Muspah"))
 		{
 			event.getMenuEntry().setTarget(event.getTarget().replace("Phantom Muspah","The Grumbler"));
 		}
 
-		if (event.getMenuEntry().getTarget().contains("Muphin") && config.renamePet())
+		if (config.renamePet() && event.getMenuEntry().getTarget().contains("Muphin"))
 		{
 			event.getMenuEntry().setTarget(event.getMenuEntry().getTarget().replace("Muphin","Lil' Grumble"));
 		}
 	}
 
 	@Subscribe
+	public void onScriptPostFired(ScriptPostFired event)
+	{
+		// Fires whenever native boss hp overlay gets an update - this still is called more often than needed
+		// but this is better than running on every single client tick
+		if (event.getScriptId() == ScriptID.HP_HUD_UPDATE)
+		{
+			// Set name displayed on the native boss health overlay
+			Widget bossName = client.getWidget(InterfaceID.HpbarHud.CREATURE_NAME);
+			if (bossName != null && bossName.getText().equals("Phantom Muspah"))
+			{
+				bossName.setText("The Grumbler");
+			}
+		}
+
+		// Fires whenever collection log interface is opened/reszied or page in collection log is changed
+		if (event.getScriptId() == 7797)
+		{
+			// Set name displayed on the list of bosses in the collection log
+			Widget clogBossList = client.getWidget(InterfaceID.Collection.BOSS_TEXT);
+			if (clogBossList != null && clogBossList.getChildren() != null)
+			{
+				// Find entry on the boss list by name (this is future-proof in case a new boss gets added to the list)
+				Arrays.stream(clogBossList.getChildren()).filter(x -> x.getText().equals("Phantom Muspah")).findFirst().ifPresent(x -> {
+					x.setText("The Grumbler");
+				});
+			}
+
+			// Names displayed on the opened Muspah's collection log page, right above collection log entries
+			Widget clogBossPage = client.getWidget(InterfaceID.Collection.HEADER_TEXT);
+			if (clogBossPage != null)
+			{
+				// Check the boss name first to make sure opened collection log page is grumbler's
+				Widget headerName = clogBossPage.getChild(0);
+				if (headerName != null && headerName.getText().equals("Phantom Muspah"))
+				{
+					// Set Header name
+					headerName.setText("The Grumbler");
+					// Set Line with personal best that also includes the boss' name
+					Widget pbText = clogBossPage.getChild(3);
+					if (pbText != null)
+					{
+						pbText.setText(pbText.getText().replace("Phantom Muspah", "The Grumbler"));
+					}
+				}
+			}
+		}
+	}
+
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		if (event.getGroupId() == InterfaceID.MUSPAH_SCOREBOARD)
+		{
+			clientThread.invokeLater(() -> { // Delay execution by 1 client tick to not have the change overwritten
+				// Set name displayed on the scoreboard
+				Widget scoreBoardName = client.getWidget(InterfaceID.MuspahScoreboard.TITLE_TEXT);
+				if (scoreBoardName != null)
+				{
+					scoreBoardName.setText(scoreBoardName.getText().replace("Phantom Muspah", "The Grumbler"));
+				}
+			});
+		}
+	}
+
+	@Subscribe
 	public void onClientTick(ClientTick event)
 	{
-		Widget bossName = client.getWidget(303,9);
-		Widget colName = client.getWidget(621,12);
-		Widget colNameBig = client.getWidget(621,19);
-		Widget colNameSmall = client.getWidget(621,19);
-		Widget scoreBoardName = client.getWidget(817,6);
-
-		if (bossName != null && bossName.getText().contains("Phantom Muspah"))
-		{
-			bossName.setText(bossName.getText().replace("Phantom Muspah","The Grumbler"));
-		}
-
-		if (colName != null)
-		{
-			colName = colName.getChild(27);
-			colName.setText(colName.getText().replace("Phantom Muspah","The Grumbler"));
-		}
-
-		if (colNameBig != null && colNameSmall != null)
-		{
-			colNameBig = colNameBig.getChild(0);
-			colNameBig.setText(colNameBig.getText().replace("Phantom Muspah","The Grumbler"));
-
-			colNameSmall = colNameSmall.getChild(2);
-			colNameSmall.setText(colNameSmall.getText().replace("Phantom Muspah","The Grumbler"));
-		}
-
-		if (scoreBoardName != null)
-		{
-			scoreBoardName.setText(scoreBoardName.getText().replace("Phantom Muspah","The Grumbler"));
-		}
-
 		List<NPC> nexs = client.getNpcs().stream().filter(npc -> npc.getName().equals("Nex")).collect(Collectors.toList());
 		if (!nexs.isEmpty())
 		{
@@ -189,30 +226,36 @@ public class BossNamePlugin extends Plugin
 	}
 
 	@Subscribe
-	public void onAnimationChanged(AnimationChanged event)
+	public void onActorDeath(ActorDeath event)
 	{
-		if (event.getActor().getName() == null) { return;}
-
-		if (event.getActor().getName().equals("Phantom Muspah") && event.getActor().getHealthRatio() == 0 && config.catchPhrases() && event.getActor().getOverheadCycle() == 0)
+		if (!config.catchPhrases() || !(event.getActor() instanceof NPC))
 		{
-			int rand = r.nextInt(killPhrases.size());
-			event.getActor().setOverheadText(killPhrases.get(rand));
-			event.getActor().setOverheadCycle(80);
+			return;
 		}
 
+		NPC npc = (NPC) event.getActor();
+		if (npc.getId() == NpcID.MUSPAH_FINAL && npc.getOverheadCycle() == 0)
+		{
+			int rand = r.nextInt(killPhrases.size());
+			npc.setOverheadText(killPhrases.get(rand));
+			npc.setOverheadCycle(80);
+		}
 	}
-
 
 	@Subscribe
 	public void onNpcSpawned(NpcSpawned event)
 	{
-		if (event.getNpc().getName() == null) { return;}
+		if (!config.catchPhrases())
+		{
+			return;
+		}
 
-		if (event.getNpc().getName().equals("Phantom Muspah") && config.catchPhrases())
+		NPC npc = event.getNpc();
+		if (npc.getId() == NpcID.MUSPAH || npc.getId() == NpcID.MUSPAH_MELEE)
 		{
 			int rand = r.nextInt(spawnPhrases.size());
-			event.getNpc().setOverheadCycle(100);
-			event.getNpc().setOverheadText(spawnPhrases.get(rand));
+			npc.setOverheadText(spawnPhrases.get(rand));
+			npc.setOverheadCycle(100);
 		}
 	}
 
