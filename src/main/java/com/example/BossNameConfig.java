@@ -29,4 +29,14 @@ public interface BossNameConfig extends Config {
         return true;
     }
 
+    @ConfigItem(
+            keyName = "RenameNexLines",
+            name = "Rename Nex lines",
+            description = "toggles the renaming of Nex's lines",
+            position = 3
+    )
+    default boolean renameNex()
+    {
+        return true;
+    }
 }
